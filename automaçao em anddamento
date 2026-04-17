@@ -1,0 +1,276 @@
+import json
+from openai import OpenAI
+
+client = OpenAI(api_key="SUA_API_KEY_AQUI")
+import matplotlib.pyplot as plt
+from telegram import Update
+from telegram.ext import ContextTypes
+
+TOKEN = "8701358574:AAG6UKX1-crscKnr0hHCjE_S546NuZ551Bk"
+
+# arquivos
+ARQUIVO_DADOS = "dados.json"
+ARQUIVO_USERS = "usuarios.json"
+
+# carregar dados
+try:
+    with open(ARQUIVO_DADOS, "r") as f:
+        dados = json.load(f)
+except:
+    dados = {}
+
+try:
+    with open(ARQUIVO_USERS, "r") as f:
+        USUARIOS_PERMITIDOS = json.load(f)
+except:
+    USUARIOS_PERMITIDOS = ["8118755218"]
+
+ADMIN_ID = "8118755218"
+
+def salvar_dados():
+    with open(ARQUIVO_DADOS, "w") as f:
+        json.dump(dados, f, indent=4)
+
+def salvar_users():
+    with open(ARQUIVO_USERS, "w") as f:
+        json.dump(USUARIOS_PERMITIDOS, f, indent=4)
+
+# pegar id
+async def id_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(f"Seu ID: {update.effective_user.id}")
+
+# start
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = str(update.effective_user.id)
+
+    if user_id not in USUARIOS_PERMITIDOS:
+        await update.message.reply_text(
+            "🔒 Acesso bloqueado.\n\nDigite 'pagar' para liberar."
+        )
+        return
+
+    await update.message.reply_text(
+        "💰 Controle Financeiro\n\n"
+        "Use:\n"
+        "gastei 20 lanche\n"
+        "recebi 100 salario\n"
+        "resumo\n"
+        "grafico"
+    )
+
+# responder
+async def responder(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = str(update.effective_user.id)
+    msg = update.message.text.lower()
+
+    # 🔓 liberar automático (admin)
+    if msg.startswith("liberar") and user_id == ADMIN_ID:
+        try:
+            novo_id = msg.split()[1]
+            if novo_id not in USUARIOS_PERMITIDOS:
+                USUARIOS_PERMITIDOS.append(novo_id)
+                salvar_users()
+                await update.message.reply_text("✅ Usuário liberado!")
+            else:
+                await update.message.reply_text("Já liberado.")
+        except:
+            await update.message.reply_text("Use: liberar 123456789")
+        return
+
+    # 🔒 bloqueio
+    if user_id not in USUARIOS_PERMITIDOS:
+        if "pagar" in msg:
+            await update.message.reply_text(
+                "💳 Pix: rafaeldossantosp07@gmail.com\n\nEnvie comprovante banco inter."
+            )
+        else:
+            await update.message.reply_text("🔒 Sem acesso. Digite 'pagar'.")
+        return
+
+    if user_id not in dados:
+        dados[user_id] = []
+
+    # GASTO com título
+    if msg.startswith("gastei"):
+        partes = msg.split()
+
+        try:
+            valor = int(partes[1])
+        except:
+            await update.message.reply_text("Use: gastei 20 lanche")
+            return
+
+        titulo = partes[2] if len(partes) > 2 else "outros"
+
+        if user_id not in dados:
+            dados[user_id] = []
+
+        dados[user_id].append({
+            "tipo": "gasto",
+            "valor": valor,
+            "titulo": titulo
+        })
+
+        salvar_dados()
+
+        await update.message.reply_text(f"Gasto: R${valor}")
+
+    # GANHO com título
+    elif msg.startswith("recebi"):
+        partes = msg.split()
+
+        try:
+            valor = int(partes[1])
+        except:
+            await update.message.reply_text("Use: recebi 100 salario")
+            return
+
+        titulo = partes[2] if len(partes) > 2 else "outros"
+
+
+def interpretar_com_ia(ola):
+    pass
+
+
+async def responde(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = str(update.effective_user.id)
+    msg = update.message.text.lower()
+
+    # 🔓 liberar admin
+    if msg.startswith("liberar") and user_id == ADMIN_ID:
+        try:
+            novo_id = msg.split()[1]
+            if novo_id not in USUARIOS_PERMITIDOS:
+                USUARIOS_PERMITIDOS.append(novo_id)
+                salvar_users()
+                await update.message.reply_text("✅ Usuário liberado!")
+            else:
+                await update.message.reply_text("Já liberado.")
+        except:
+            await update.message.reply_text("Use: liberar 123456789")
+        return
+
+    # 🔒 bloqueio
+    if user_id not in USUARIOS_PERMITIDOS:
+        if "pagar" in msg:
+            await update.message.reply_text(
+                "💳 Pix: rafaeldossantosp07@gmail.com\n\nEnvie comprovante."            )
+        else:
+            await update.message.reply_text("🔒 Sem acesso. Digite 'pagar'.")
+        return
+
+    #Responder
+    tipo, valor, categoria = interpretar_com_ia(msg)
+
+    if tipo and valor:
+        dados[user_id].append({
+            "tipo": tipo,
+            "valor": int(valor),
+            "titulo": categoria or "outros"
+        })
+
+        salvar_dados()
+
+        if tipo == "gasto":
+            await update.message.reply_text(f"💸 Gasto: R${valor} ({categoria})")
+        else:
+            await update.message.reply_text(f"💰 Receita: R${valor} ({categoria})")
+
+        return
+    # garantir lista
+    if user_id not in dados:
+        dados[user_id] = []
+
+    # ================= GASTO =================
+    if msg.startswith("gastei"):
+        partes = msg.split()
+
+        try:
+            valor = int(partes[1])
+        except:
+            await update.message.reply_text("Use: gastei 20 lanche")
+            return
+
+        titulo = partes[2] if len(partes) > 2 else "outros"
+
+        dados[user_id].append({
+            "tipo": "gasto",
+            "valor": valor,
+            "titulo": titulo
+        })
+
+        salvar_dados()
+        await update.message.reply_text(f"💸 Gasto: R${valor} ({titulo})")
+
+    # ================= GANHO =================
+    elif msg.startswith("recebi"):
+        partes = msg.split()
+
+        try:
+            valor = int(partes[1])
+        except:
+            await update.message.reply_text("Use: recebi 100 salario")
+            return
+
+        titulo = partes[2] if len(partes) > 2 else "outros"
+
+        dados[user_id].append({
+            "tipo": "ganho",
+            "valor": valor,
+            "titulo": titulo
+        })
+
+        salvar_dados()
+        await update.message.reply_text(f"💰 Receita: R${valor} ({titulo})")
+
+    # ================= RESUMO =================
+    elif msg == "resumo":
+        if not dados[user_id]:
+            await update.message.reply_text("❌ Nenhum dado ainda.")
+            return
+
+        gastos = sum(d["valor"] for d in dados[user_id] if d["tipo"] == "gasto")
+        ganhos = sum(d["valor"] for d in dados[user_id] if d["tipo"] == "ganho")
+        saldo = ganhos - gastos
+
+        await update.message.reply_text(
+            f"📊 Resumo\n\nGanhos: R${ganhos}\nGastos: R${gastos}\nSaldo: R${saldo}"
+        )
+
+    # ================= GRAFICO =================
+    elif msg == "grafico":
+        if not dados[user_id]:
+            await update.message.reply_text("Sem dados.")
+            return
+
+        categorias = {}
+        total_gastos = 0
+        total_ganhos = 0
+
+        for d in dados[user_id]:
+            if d["tipo"] == "gasto":
+                cat = d.get("titulo", "outros")
+                categorias[cat] = categorias.get(cat, 0) + d["valor"]
+                total_gastos += d["valor"]
+            else:
+                total_ganhos += d["valor"]
+
+        # gráfico categorias
+        plt.figure()
+        plt.bar(categorias.keys(), categorias.values())
+        plt.title("Gastos por Categoria")
+        plt.savefig("grafico_gastos.png")
+        plt.close()
+
+        # gráfico geral
+        plt.figure()
+        plt.bar(["Ganhos", "Gastos"], [total_ganhos, total_gastos])
+        plt.title("Resumo Financeiro")
+        plt.savefig("grafico_resumo.png")
+        plt.close()
+
+        await update.message.reply_photo(photo=open("grafico_gastos.png", "rb"))
+        await update.message.reply_photo(photo=open("grafico_resumo.png", "rb"))
+
+    else:
+        await update.message.reply_text("Use: gastei, recebi, resumo ou grafico")
